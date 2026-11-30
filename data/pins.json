@@ -1,0 +1,6 @@
+{
+  "note": "Answers chosen by hand for a date (Sydney), e.g. a new set's debut. The Worker applies a pin to any day that has not started yet, replanning that day and the ones after it; a day that has started never changes. Keep this repo private: these are answers. src/lib/pins.test.ts checks each entry.",
+  "pins": {
+    "2026-12-02": { "card": "C001128-008", "name": "Jormungand", "why": "Frost Mage Vs. Lavamancer debut" }
+  }
+}

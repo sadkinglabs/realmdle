@@ -18,6 +18,8 @@ export type RegistryExport = {
     elements: string[];
     cost: number | null;
     power: number | null;
+    /** Usually equal to power; new rows sometimes have only this. */
+    attack?: number | null;
     set_codes: string[];
     image_urls: { normal: string } | null;
   }[];
@@ -89,7 +91,9 @@ export function normalise(registry: RegistryExport, source: string, fetchedAt: s
         // The registry has no X: a variable value is stored as null, like a
         // site's missing cost. Tell them apart so X never matches None.
         cost: c.cost ?? (c.type === 'Site' || c.type === 'Avatar' ? null : 'X'),
-        power: c.power ?? (c.type === 'Minion' ? 'X' : null),
+        // some new rows give only attack (A Yeti So Shy): use it. A minion with
+        // neither has a variable power (Evil Twin).
+        power: c.power ?? c.attack ?? (c.type === 'Minion' ? 'X' : null),
         rarity: isRarity(c.rarity) ? c.rarity : null,
         subtypes: c.subtypes ?? [],
         set: setName.get(code)!,

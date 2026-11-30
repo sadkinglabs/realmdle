@@ -75,6 +75,16 @@ describe('normalise', () => {
     expect(second).toEqual({ ...first, id: 'C000001-002', set: 'Second', image: 'https://img.test/P000003.webp' });
   });
 
+  it('takes power from attack when a row has only attack', () => {
+    const only = normalise(
+      { ...registry, cards: [record({ codex_id: 'C000009', name: 'Test Yeti', type: 'Minion', power: null, attack: 4 })], printings: [printing('C000009', '001')] },
+      'src',
+      'now',
+      'abc',
+    );
+    expect(only.cards[0]).toMatchObject({ power: 4 });
+  });
+
   it('marks a variable cost or power as X, unlike a site or avatar with none', () => {
     const byName = Object.fromEntries(data.cards.map((c) => [c.name, c]));
     expect(byName['Test Barrage']).toMatchObject({ cost: 'X', power: null });

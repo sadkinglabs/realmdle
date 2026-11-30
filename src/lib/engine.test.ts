@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allMatch, answerPool, compare, extendSchedule, nameRepeats, puzzleDate, puzzleNumber, puzzleStart, releaseGate, suggest, veiledTypeline } from './engine';
+import { allMatch, answerPool, compare, extendSchedule, nameRepeats, puzzleDate, puzzleForDate, puzzleNumber, puzzleStart, releaseGate, suggest, veiledTypeline } from './engine';
 import type { Card } from './types';
 
 // Made-up cards: the rules are tested against shapes, not real card data.
@@ -36,6 +36,10 @@ describe('puzzleNumber', () => {
 });
 
 describe('answerPool', () => {
+  it('never makes an avatar the answer, even one with a rarity', () => {
+    expect(answerPool([card({ name: 'Rare Avatar', type: 'Avatar', rarity: 'Elite' })])).toEqual([]);
+  });
+
   it('allows look-alikes: the last-guess hint tells them apart', () => {
     const twinA = card({ name: 'Twin A', type: 'Site', elements: [], cost: null, power: null });
     const twinB = card({ name: 'Twin B', type: 'Site', elements: [], cost: null, power: null });
@@ -51,6 +55,30 @@ describe('answerPool', () => {
 
 describe('schedule', () => {
   const pool = Array.from({ length: 10 }, (_, i) => card({ name: `Card ${i}`, cost: i }));
+
+  it('puts a pinned card on its day, and works the other rules around it', () => {
+    const debut = card({ name: 'Debut', cost: 50, set: 'Second' });
+    // the debut's set is not yet eligible: a pin overrides that too
+    const gate = releaseGate(['First', 'Second'], ['2020-01-01', '2999-01-01']);
+    const s = extendSchedule([...pool, debut], [], 12, { gap: 5, eligibleFrom: gate, pins: new Map([[4, debut.id]]) });
+    expect(s[3]).toBe(debut.id);
+    expect(s.filter((id) => id === debut.id)).toHaveLength(1);
+    expect(nameRepeats([...pool, debut], s, 5)).toEqual([]);
+  });
+
+  it('keeps the days before a pin exactly as they would have been', () => {
+    const plain = extendSchedule(pool, [], 10, { gap: 1 });
+    const pinned = extendSchedule(pool, [], 10, { gap: 1, pins: new Map([[6, pool[0].id]]) });
+    expect(pinned.slice(0, 5)).toEqual(plain.slice(0, 5));
+    expect(pinned[5]).toBe(pool[0].id);
+  });
+
+  it('maps a Sydney date to its puzzle and back', () => {
+    expect(puzzleForDate('2026-09-28')).toBe(1);
+    expect(puzzleForDate('2026-12-02')).toBe(66);
+    expect(puzzleDate(puzzleForDate('2027-02-14'))).toBe('2027-02-14');
+  });
+
 
   it('uses every card once before any repeats', () => {
     const s = extendSchedule(pool, [], 25);

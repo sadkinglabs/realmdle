@@ -2,15 +2,18 @@
 // The answer only ever leaves the server once a player's puzzle is over.
 
 import cardData from '../data/cards.json';
+import pinData from '../data/pins.json';
 import type { Board } from './lib/board';
 import type { RankedRow, WeekReview } from './lib/discord';
-import { HINT_AFTER, LOCK_DAYS, MAX_GUESSES, allMatch, compare, extendSchedule, looseName, puzzleDate, releaseGate, suggest, veiledTypeline } from './lib/engine';
+import { HINT_AFTER, LOCK_DAYS, MAX_GUESSES, allMatch, compare, extendSchedule, looseName, puzzleDate, puzzleForDate, releaseGate, suggest, veiledTypeline } from './lib/engine';
 import { playerStats, type Play } from './lib/stats';
 import type { Card, CardData } from './lib/types';
 
 const data = cardData as CardData;
 export const cardsById = new Map(data.cards.map((c) => [c.id, c]));
 const eligibleFrom = releaseGate(data.sets, data.setDates);
+/** Hand-picked answers (data/pins.json), by puzzle number. */
+export const pins = new Map(Object.entries(pinData.pins as Record<string, { card: string }>).map(([date, pin]) => [puzzleForDate(date), pin.card]));
 
 /**
  * Players guess a card by name, whatever its set. A name printed in several
@@ -64,9 +67,17 @@ const now = () => new Date().toISOString();
  */
 export async function ensurePlanned(db: D1Database, salt: string, today: number): Promise<void> {
   const until = today + LOCK_DAYS;
-  const { results } = await db.prepare('SELECT card_id FROM puzzles ORDER BY puzzle').all<{ card_id: string }>();
+  let { results } = await db.prepare('SELECT card_id FROM puzzles ORDER BY puzzle').all<{ card_id: string }>();
+  // A pin for a day that has not started yet, which the table disagrees
+  // with: drop that day and every day after it (none has been played, and
+  // only today or earlier can be) and plan them again around the pin.
+  const stale = results.findIndex((r, i) => i + 1 > today && pins.has(i + 1) && pins.get(i + 1) !== r.card_id);
+  if (stale >= 0) {
+    await db.prepare('DELETE FROM puzzles WHERE puzzle > ?1 AND puzzle >= ?2').bind(today, stale + 1).run();
+    results = results.slice(0, stale);
+  }
   if (results.length >= until) return;
-  const planned = extendSchedule(data.cards, results.map((r) => r.card_id), until, { eligibleFrom, salt });
+  const planned = extendSchedule(data.cards, results.map((r) => r.card_id), until, { eligibleFrom, salt, pins });
   const insert = db.prepare('INSERT OR IGNORE INTO puzzles (puzzle, date, card_id, planned_at) VALUES (?, ?, ?, ?)');
   const rows = planned.slice(results.length).map((id, i) => {
     const puzzle = results.length + i + 1;

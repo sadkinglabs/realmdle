@@ -66,8 +66,27 @@ rules, in order:
    cannot be used to work out answers.
 
 The Worker keeps the `puzzles` table filled a week ahead (`LOCK_DAYS`),
-replaying the history in the table; rows are never changed once written.
-Puzzle #1 is 28 September 2026 in Sydney (`EPOCH` in `engine.ts`).
+replaying the history in the table. A day that has started (today or
+earlier) never changes. Puzzle #1 is 28 September 2026 in Sydney (`EPOCH`
+in `engine.ts`).
+
+### Pinning an answer
+
+To choose a day's card by hand (a new set's debut, say), add it to
+`data/pins.json` and push before that day starts in Sydney:
+
+```json
+"2026-12-02": { "card": "C001128-008", "name": "Jormungand", "why": "Frost Mage Vs. Lavamancer debut" }
+```
+
+`card` is the entry id from `data/cards.json` (codex id and set code);
+`name` must match it, which `src/lib/pins.test.ts` checks in CI along with
+the card being one that can be the answer. On its next run (hourly, or
+the next command) the Worker replaces the stored card for that day, if
+it differs, and plans the days after it again; none of them has been
+played. A pin bypasses the grace period and the other rules, and counts
+as an answer like any other, so the rules plan around it. This repo must
+stay private: the pins are answers.
 
 ## How it fits together
 
@@ -136,6 +155,11 @@ downloads the 6 MB export when it changed, as the registry asks, sending a
 commits `cards.json` to `main` and starts a deploy. To seed from a local
 clone of the registry:
 `npx tsx scripts/fetch-cards.ts path/to/sorcery-registry/export/registry.json`.
+
+Gaps in the registry are filled the same way every time
+(`src/lib/adapter.ts`): a minion with no `power` uses its `attack` (some
+new rows have only attack); a minion with neither, or a non-site with no
+cost, is **X** (variable, as with Evil Twin or Arcane Barrage).
 
 ## Setup
 

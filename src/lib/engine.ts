@@ -30,6 +30,12 @@ export function puzzleDate(puzzle: number): string {
   return new Date(EPOCH + (puzzle - 1) * DAY_MS).toISOString().slice(0, 10);
 }
 
+/** The puzzle for a Sydney date (YYYY-MM-DD). */
+export function puzzleForDate(date: string): number {
+  const [y, m, d] = date.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - EPOCH) / DAY_MS) + 1;
+}
+
 export function puzzleNumber(now: Date): number {
   return Math.max(1, dayIndex(now) + 1);
 }
@@ -65,7 +71,9 @@ export function hash(text: string): number {
  * typeline) tells them apart; every typeline is different.
  */
 export function answerPool(cards: Card[]): Card[] {
-  return cards.filter((c) => c.rarity !== null && c.set !== '');
+  // avatars can be guessed but are never the answer (FvL's avatars, unlike
+  // earlier ones, have a rarity, so the type is checked too)
+  return cards.filter((c) => c.rarity !== null && c.set !== '' && c.type !== 'Avatar');
 }
 
 /** Highest `hash(puzzle:id)` wins: a stable, even-handed pick from any list. */
@@ -101,6 +109,12 @@ export type PlanOptions = {
    * answers ahead; the server plans with a secret salt.
    */
   salt?: string;
+  /**
+   * Answers chosen by hand for particular puzzles (puzzle number to card
+   * id), e.g. a new set's debut. They bypass the rules above, but count as
+   * played like any other answer, so the rules work around them.
+   */
+  pins?: Map<number, string>;
 };
 
 /** When each card may first be the answer: its set's release date plus GRACE_DAYS. */
@@ -162,6 +176,12 @@ export function extendSchedule(cards: Card[], schedule: string[], until: number,
   while (out.length < until) {
     const day = out.length;
     admit(day);
+    const pinned = options.pins?.get(day + 1);
+    if (pinned && byId.has(pinned)) {
+      out.push(pinned);
+      record(pinned, day);
+      continue;
+    }
     const open = pool.filter((c) => plays.has(c.id));
     if (!open.length) break;
     const nameAge = (c: Card) => nameSeen.get(c.name) ?? -Infinity;
